@@ -1,0 +1,214 @@
+import axios from "axios";
+import React, { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { baseApiURL } from "../../baseUrl";
+import { toast } from "react-hot-toast";
+import { useDispatch } from "react-redux";
+import { setUserData } from "../../redux/actions";
+
+const Profile = () => {
+  const [showPass, setShowPass] = useState(false);
+  const router = useLocation();
+  const [data, setData] = useState(null);  // Initialize as null
+  const dispatch = useDispatch();
+  const [password, setPassword] = useState({
+    new: "",
+    current: "",
+  });
+
+  useEffect(() => {
+    const headers = {
+      "Content-Type": "application/json",
+    };
+
+    // Ensure router.state exists and is not undefined
+    if (router.state && router.state.loginid && router.state.type) {
+      axios
+        .post(
+          `${baseApiURL()}/${router.state.type.toLowerCase()}/details/getDetails`,
+          { employeeId: router.state.loginid },
+          {
+            headers: headers,
+          }
+        )
+        .then((response) => {
+          if (response.data.success && response.data.user && response.data.user.length > 0) {
+            setData(response.data.user);
+            dispatch(
+              setUserData({
+                fullname: `${response.data.user[0].firstName} ${response.data.user[0].middleName} ${response.data.user[0].lastName}`,
+                employeeId: response.data.user[0].employeeId,
+              })
+            );
+          } else {
+            toast.error(response.data.message || "No user data found");
+          }
+        })
+        .catch((error) => {
+          if (error.response) {
+            toast.error(error.response.data.message || "An error occurred");
+            console.error(error.response);
+          } else {
+            toast.error("Network error or server is unreachable");
+            console.error(error);
+          }
+        });
+    } else {
+      toast.error("Invalid login details or session expired.");
+    }
+  }, [dispatch, router.state]);
+
+  const checkPasswordHandler = (e) => {
+    e.preventDefault();
+    const headers = {
+      "Content-Type": "application/json",
+    };
+
+    // Check if loginid and current password are provided
+    if (!router.state || !router.state.loginid || !password.current) {
+      toast.error("Please enter a valid login ID and current password");
+      return;
+    }
+
+    axios
+      .post(
+        `${baseApiURL()}/faculty/auth/login`,
+        { loginid: router.state.loginid, password: password.current },
+        {
+          headers: headers,
+        }
+      )
+      .then((response) => {
+        if (response.data.success) {
+          changePasswordHandler(response.data.id);
+        } else {
+          toast.error(response.data.message);
+        }
+      })
+      .catch((error) => {
+        if (error.response) {
+          toast.error(error.response.data.message || "An error occurred");
+          console.error(error.response);
+        } else {
+          toast.error("Network error or server is unreachable");
+          console.error(error);
+        }
+      });
+  };
+
+  const changePasswordHandler = (id) => {
+    const headers = {
+      "Content-Type": "application/json",
+    };
+
+    if (!password.new) {
+      toast.error("Please enter a new password");
+      return;
+    }
+
+    axios
+      .post(
+        `${baseApiURL()}/faculty/auth/update/${id}`,
+        { loginid: router.state.loginid, password: password.new },
+        {
+          headers: headers,
+        }
+      )
+      .then((response) => {
+        if (response.data.success) {
+          toast.success(response.data.message);
+          setPassword({ new: "", current: "" });
+        } else {
+          toast.error(response.data.message);
+        }
+      })
+      .catch((error) => {
+        if (error.response) {
+          toast.error(error.response.data.message || "An error occurred");
+          console.error(error.response);
+        } else {
+          toast.error("Network error or server is unreachable");
+          console.error(error);
+        }
+      });
+  };
+
+  return (
+    <div className="w-[85%] mx-auto my-8 flex justify-between items-start">
+      {data ? (
+        data.length > 0 ? (
+          <>
+            <div>
+              <p className="text-2xl font-semibold">
+                Hello {data[0].firstName} {data[0].middleName} {data[0].lastName}{" "}
+                👋
+              </p>
+              <div className="mt-3">
+                <p className="text-lg font-normal mb-2">
+                  Employee Id: {data[0].employeeId}
+                </p>
+                <p className="text-lg font-normal mb-2">Post: {data[0].post}</p>
+                <p className="text-lg font-normal mb-2">
+                  Email Id: {data[0].email}
+                </p>
+                <p className="text-lg font-normal mb-2">
+                  Phone Number: {data[0].phoneNumber}
+                </p>
+              </div>
+              <button
+                className={`${
+                  showPass ? "bg-red-100 text-red-600" : "bg-blue-600 text-white"
+                } px-3 py-1 rounded mt-4`}
+                onClick={() => setShowPass(!showPass)}
+              >
+                {!showPass ? "Change Password" : "Close Change Password"}
+              </button>
+              {showPass && (
+                <form
+                  className="mt-4 border-t-2 border-blue-500 flex flex-col justify-center items-start"
+                  onSubmit={checkPasswordHandler}
+                >
+                  <input
+                    type="password"
+                    value={password.current}
+                    onChange={(e) =>
+                      setPassword({ ...password, current: e.target.value })
+                    }
+                    placeholder="Current Password"
+                    className="px-3 py-1 border-2 border-blue-500 outline-none rounded mt-4"
+                  />
+                  <input
+                    type="password"
+                    value={password.new}
+                    onChange={(e) =>
+                      setPassword({ ...password, new: e.target.value })
+                    }
+                    placeholder="New Password"
+                    className="px-3 py-1 border-2 border-blue-500 outline-none rounded mt-4"
+                  />
+                  <button
+                    className="mt-4 hover:border-b-2 hover:border-blue-500"
+                    type="submit"
+                  >
+                    Change Password
+                  </button>
+                </form>
+              )}
+            </div>
+            <img
+              src={data[0].profile}
+              alt="faculty profile"
+              className="h-[15%] w-[15%] object-cover rounded-lg shadow-md"
+            />
+          </>
+        ) : (
+          <p>No user data found</p> // Show this if the data array is empty
+        )
+      ) : (
+        <p>Loading...</p> // Display loading text while data is fetching
+      )}
+    </div>
+  );
+};
+
+export default Profile;
